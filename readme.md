@@ -1,29 +1,171 @@
-# Documentation API Complète - MongoDB REST API
+# MongoDB REST API
 
-## Vue d'ensemble
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![Node.js Version](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)](https://www.typescriptlang.org/)
 
-Cette API REST fournit une interface complète pour interagir avec MongoDB avec authentification, chiffrement optionnel des réponses sensibles, et opérations CRUD complètes incluant la gestion des index et les agrégations.
+> **⚠️ Version 0.1.0-WIP** : Cette version est en cours de développement. Ne pas utiliser en production sans audit de sécurité complet.
 
-**URL de base :** `http://localhost:3000` (configurable via `API_URL`)
+API REST complète pour MongoDB avec authentification JWT, chiffrement hybride optionnel (RSA+AES), validation stricte des requêtes, et gestion avancée des opérations CRUD, index et agrégations.
 
-## Authentification
+## 🚀 Fonctionnalités
 
-Toutes les routes nécessitent un token valide dans l'en-tête Authorization :
+- ✅ **Authentification JWT** : Tokens utilisateur et admin avec expiration configurable
+- 🔐 **Chiffrement hybride RSA+AES-256-GCM** : Protection des données sensibles en transit
+- 🛡️ **Validation stricte** : Protection contre les injections d'opérateurs MongoDB
+- 📊 **Opérations complètes** : CRUD, agrégations, bulk operations, recherche textuelle
+- 🔍 **Index avancés** : Création, suppression, index uniques et textuels
+- ⚡ **Pagination performante** : Gestion efficace des grandes collections
+- 🎯 **Rate limiting** : Protection contre les abus (100 req/15min par défaut)
+- 📝 **Logs structurés** : Monitoring et debugging facilités
+
+---
+
+## 📋 Table des matières
+
+- [Installation](#-installation)
+- [Configuration](#️-configuration)
+- [Démarrage rapide](#-démarrage-rapide)
+- [Authentification](#-authentification)
+- [API Reference](#-api-reference)
+  - [Routes Admin](#routes-dadministration)
+  - [Gestion des documents](#gestion-des-documents)
+  - [Requêtes et recherches](#requêtes-et-recherches)
+  - [Agrégations](#agrégations)
+  - [Gestion des index](#gestion-des-index)
+- [Chiffrement](#-chiffrement)
+- [Gestion des erreurs](#️-gestion-des-erreurs)
+- [Tests](#-tests)
+- [Sécurité](#-sécurité)
+- [Contribution](#-contribution)
+- [Licence](#-licence)
+
+---
+
+## 🔧 Installation
+
+### Prérequis
+
+- **Node.js** ≥ 22.0.0
+- **MongoDB** ≥ 6.0.0
+- **npm** ou **yarn**
+
+### Installation des dépendances
+
+```bash
+# Cloner le dépôt
+git clone https://github.com/agoyami/mongodb-api.git
+cd mongodb-api
+
+# Installer les dépendances
+npm install
+
+# Copier le fichier d'exemple de configuration
+cp .env.example .env
+
+# Éditer .env avec vos valeurs
+nano .env
 ```
-Authorization: Bearer <token>
+
+---
+
+## ⚙️ Configuration
+
+### Variables d'environnement
+
+Créez un fichier `.env` à la racine du projet :
+
+```bash
+# 🗄️ Base de données
+MONGO_URI=mongodb://localhost:27017
+
+# 🔐 Authentification JWT
+JWT_SECRET=your-super-secret-jwt-key-min-32-chars-CHANGE-THIS
+JWT_ADMIN_SECRET=your-admin-jwt-key-min-32-chars-CHANGE-THIS
+
+# 👤 Compte administrateur
+ADMIN_PASSWORD=your-secure-admin-password
+OWNER_KEY=your-secure-owner-key
+
+# 🔒 Chiffrement (optionnel)
+CRYPTO_KEY=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2
+ENABLE_ENCRYPTION=true
+SENSITIVE_COLLECTIONS=server_info,users,financial_data
+
+# 🌐 Serveur
+PORT=3000
+HOST=0.0.0.0
+NODE_ENV=development
+
+# 🛡️ Protection
+protectDB=admin,local,config
 ```
 
-### Génération de tokens
+> ⚠️ **Important** : Générez des secrets forts pour `JWT_SECRET`, `JWT_ADMIN_SECRET`, `ADMIN_PASSWORD` et `OWNER_KEY`. Ne jamais commiter le fichier `.env` !
 
-#### POST `/auth/token`
-Génération de token pour l'accès aux API générales.
+### Générer des secrets sécurisés
 
-**Corps de la requête :**
+```bash
+# Générer un secret JWT (32 bytes minimum recommandé)
+node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+
+# Générer une clé de chiffrement AES-256 (32 bytes)
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+---
+
+## 🚀 Démarrage rapide
+
+```bash
+# Développement avec auto-reload
+npm run dev
+
+# Production
+npm run build
+npm start
+
+# Tests
+npm test
+npm run test:simple
+```
+
+L'API sera accessible sur `http://localhost:3000`
+
+### Vérification de santé
+
+```bash
+curl http://localhost:3000/health
+```
+
+**Réponse :**
 ```json
 {
-  "clientId": "test-client",
-  "permissions": ["read", "write"]
+  "status": "ok",
+  "timestamp": "2025-01-23T10:30:00.000Z",
+  "service": "api-mongo"
 }
+```
+
+---
+
+## 🔑 Authentification
+
+Toutes les routes (sauf `/health`) nécessitent un token JWT dans l'en-tête :
+
+```http
+Authorization: Bearer <votre_token>
+```
+
+### 1. Obtenir un token utilisateur
+
+```bash
+curl -X POST http://localhost:3000/auth/token \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clientId": "my-app",
+    "permissions": ["read", "write"]
+  }'
 ```
 
 **Réponse :**
@@ -33,49 +175,42 @@ Génération de token pour l'accès aux API générales.
 }
 ```
 
-#### POST `/auth/admin/login`
-Authentification administrateur pour accéder aux routes d'administration.
+### 2. Obtenir un token administrateur
 
-**Corps de la requête :**
-```json
-{
-  "username": "admin",
-  "password": "your_admin_password",
-  "ownerKey": "your_owner_key"
-}
+```bash
+curl -X POST http://localhost:3000/auth/admin/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "admin",
+    "password": "your_admin_password",
+    "ownerKey": "your_owner_key"
+  }'
 ```
 
-**Réponse (non chiffrée) :**
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-}
+**Durée de validité :**
+- Token utilisateur : **1 heure**
+- Token admin : **4 heures**
+
+---
+
+## 📚 API Reference
+
+**URL de base :** `http://localhost:3000`
+
+### Routes d'administration
+
+> 🔒 **Authentification admin requise**
+
+#### `GET /admin/databases`
+Liste toutes les bases de données.
+
+**Exemple :**
+```bash
+curl http://localhost:3000/admin/databases \
+  -H "Authorization: Bearer <admin_token>"
 ```
 
-**Réponse (chiffrée si `admin_login_response` est dans SENSITIVE_COLLECTIONS) :**
-```json
-{
-  "encrypted": {
-    "encrypted": "encrypted_data_string",
-    "iv": "initialization_vector",
-    "authTag": "authentication_tag"
-  }
-}
-```
-
-## Routes d'administration
-
-> **⚠️ Authentification admin requise :** Toutes les routes d'administration nécessitent un token admin.
-
-### GET `/admin/databases`
-Liste toutes les bases de données disponibles.
-
-**Headers :**
-```
-Authorization: Bearer <admin_token>
-```
-
-**Réponse (non chiffrée) :**
+**Réponse :**
 ```json
 {
   "databases": [
@@ -83,80 +218,41 @@ Authorization: Bearer <admin_token>
       "name": "test",
       "sizeOnDisk": 83886080,
       "empty": false
-    },
-    {
-      "name": "production",
-      "sizeOnDisk": 167772160,
-      "empty": false
     }
   ]
 }
 ```
 
-**Réponse (chiffrée si `databases_list` est dans SENSITIVE_COLLECTIONS) :**
+#### `GET /admin/info`
+Informations du serveur MongoDB.
+
+**Réponse :**
 ```json
 {
-  "encrypted": {
-    "encrypted": "encrypted_data_string",
-    "iv": "initialization_vector",
-    "authTag": "authentication_tag"
-  }
-}
-```
-
-### GET `/admin/info`
-Informations détaillées sur le serveur MongoDB.
-
-**Headers :**
-```
-Authorization: Bearer <admin_token>
-```
-
-**Réponse (non chiffrée) :**
-```json
-{
-  "version": "6.0.0",
-  "gitVersion": "e61bf27c2f6a83fed36e5a13c008a32d563babe2",
-  "sysInfo": "deprecated",
+  "version": "8.0.11",
+  "gitVersion": "bed99f699da6cb2b74262aa6d473446c41476643",
   "bits": 64,
   "debug": false
 }
 ```
 
-**Réponse (chiffrée si `server_info` est dans SENSITIVE_COLLECTIONS) :**
-```json
-{
-  "encrypted": {
-    "encrypted": "encrypted_data_string",
-    "iv": "initialization_vector",
-    "authTag": "authentication_tag"
-  }
-}
-```
-
-## API de données
-
-> **⚠️ Authentification requise :** Les routes API nécessitent un token valide.
+---
 
 ### Gestion des documents
 
-#### POST `/api/:db/:collection`
-Insérer un nouveau document dans une collection.
+#### `POST /api/:db/:collection`
+Insérer un document.
 
-**Paramètres d'URL :**
-- `db` : Nom de la base de données (alphanumérique)
+**Paramètres URL :**
+- `db` : Nom de la base (alphanumérique)
 - `collection` : Nom de la collection (alphanumérique)
 
-**Corps de la requête :**
+**Corps :**
 ```json
 {
-  "name": "Test Document",
-  "value": 123,
-  "timestamp": "2025-01-01T00:00:00.000Z",
-  "metadata": {
-    "category": "test",
-    "priority": 1
-  }
+  "name": "John Doe",
+  "email": "john@example.com",
+  "age": 30
 }
 ```
 
@@ -168,22 +264,14 @@ Insérer un nouveau document dans une collection.
 }
 ```
 
-#### POST `/api/:db/:collection/many`
-Insérer plusieurs documents en une seule opération.
+#### `POST /api/:db/:collection/many`
+Insérer plusieurs documents.
 
-**Corps de la requête :**
+**Corps :**
 ```json
 [
-  {
-    "item": "A",
-    "value": 10,
-    "category": "type1"
-  },
-  {
-    "item": "B", 
-    "value": 20,
-    "category": "type2"
-  }
+  { "name": "Alice", "age": 25 },
+  { "name": "Bob", "age": 28 }
 ]
 ```
 
@@ -193,97 +281,39 @@ Insérer plusieurs documents en une seule opération.
   "message": "2 documents inserted",
   "insertedCount": 2,
   "insertedIds": {
-    "0": "507f1f77bcf86cd799439011",
-    "1": "507f1f77bcf86cd799439012"
+    "0": "...",
+    "1": "..."
   }
 }
 ```
 
-#### GET `/api/:db/:collection/:id`
-Récupérer un document par son ID.
+#### `GET /api/:db/:collection/:id`
+Récupérer un document par ID.
 
-**Paramètres d'URL :**
-- `id` : ObjectId MongoDB (24 caractères hexadécimaux)
-
-**Paramètres de requête (optionnels) :**
-- `projection` : Projection des champs au format JSON (ex: `{"name": 1, "value": 1}`)
+**Query params (optionnels) :**
+- `projection` : Projection JSON (ex: `{"name":1,"email":1}`)
 
 **Exemple :**
-```
-GET /api/test/documents/507f1f77bcf86cd799439011?projection={"name":1,"value":1}
-```
-
-**Réponse (non chiffrée) :**
-```json
-{
-  "_id": "507f1f77bcf86cd799439011",
-  "name": "Test Document",
-  "value": 123,
-  "timestamp": "2025-01-01T00:00:00.000Z"
-}
+```bash
+curl "http://localhost:3000/api/test/users/507f1f77bcf86cd799439011?projection={\"name\":1}" \
+  -H "Authorization: Bearer <token>"
 ```
 
-**Réponse (chiffrée si collection/db est sensible) :**
-```json
-{
-  "encrypted": {
-    "encrypted": "encrypted_data_string",
-    "iv": "initialization_vector", 
-    "authTag": "authentication_tag"
-  }
-}
-```
+#### `PUT /api/:db/:collection/:id`
+Mettre à jour un document.
 
-#### PUT `/api/:db/:collection/:id`
-Mettre à jour un document existant.
-
-**Corps de la requête :**
+**Corps :**
 ```json
 {
   "$set": {
-    "value": 456,
-    "updated": true,
-    "lastModified": "2025-01-01T12:00:00.000Z"
+    "age": 31,
+    "updated": true
   }
 }
 ```
 
-**Réponse :**
-```json
-{
-  "message": "Document updated",
-  "modifiedCount": 1,
-  "matchedCount": 1
-}
-```
-
-#### PUT `/api/:db/:collection`
-Mettre à jour plusieurs documents selon un filtre.
-
-**Corps de la requête :**
-```json
-{
-  "filter": {
-    "category": "test"
-  },
-  "update": {
-    "status": "processed",
-    "processedAt": "2025-01-01T12:00:00.000Z"
-  }
-}
-```
-
-**Réponse :**
-```json
-{
-  "message": "5 documents updated",
-  "modifiedCount": 5,
-  "matchedCount": 5
-}
-```
-
-#### DELETE `/api/:db/:collection/:id`
-Supprimer un document par son ID.
+#### `DELETE /api/:db/:collection/:id`
+Supprimer un document.
 
 **Réponse :**
 ```json
@@ -293,82 +323,69 @@ Supprimer un document par son ID.
 }
 ```
 
-**Erreur si document non trouvé (404) :**
-```json
-{
-  "error": "Document not found"
-}
-```
+#### `DELETE /api/:db/:collection`
+Supprimer plusieurs documents.
 
-#### DELETE `/api/:db/:collection`
-Supprimer plusieurs documents selon un filtre.
-
-**Paramètres de requête :**
-- `filter` : Filtre MongoDB au format JSON (requis)
+**Query params :**
+- `filter` : Filtre JSON (requis)
 
 **Exemple :**
+```bash
+curl -X DELETE "http://localhost:3000/api/test/users?filter={\"status\":\"inactive\"}" \
+  -H "Authorization: Bearer <token>"
 ```
-DELETE /api/test/documents?filter={"bulk":true}
+
+---
+
+### Requêtes et recherches
+
+#### `GET /api/:db/:collection`
+Rechercher avec filtres, tri et pagination.
+
+**Query params :**
+- `filter` : Filtre JSON (défaut: `{}`)
+- `projection` : Projection JSON
+- `sort` : Tri JSON (ex: `{"timestamp":-1}`)
+- `page` : Numéro de page (défaut: 1)
+- `pageSize` : Taille de page (défaut: 10, max: 100)
+
+**Exemple :**
+```bash
+curl "http://localhost:3000/api/test/users?filter={\"age\":{\"$gte\":25}}&sort={\"age\":1}&pageSize=20" \
+  -H "Authorization: Bearer <token>"
 ```
 
 **Réponse :**
 ```json
 {
-  "message": "3 documents deleted",
-  "deletedCount": 3
-}
-```
-
-### Requêtes et recherches
-
-#### GET `/api/:db/:collection`
-Rechercher des documents avec filtres, pagination et tri.
-
-**Paramètres de requête :**
-- `filter` : Filtre MongoDB au format JSON (défaut: `{}`)
-- `projection` : Projection des champs au format JSON (défaut: `{}`)
-- `sort` : Tri au format JSON (défaut: `{}`)
-- `page` : Numéro de page (défaut: 1)
-- `pageSize` : Taille de page (défaut: 10, max: 100)
-- `limit` : Limite de résultats (optionnel)
-- `skip` : Nombre de documents à ignorer (optionnel)
-
-**Exemple :**
-```
-GET /api/test/documents?filter={"status":"active"}&sort={"timestamp":-1}&pageSize=20&page=2
-```
-
-**Réponse (non chiffrée) :**
-```json
-{
   "data": [
     {
-      "_id": "507f1f77bcf86cd799439011",
-      "name": "Document 1",
-      "status": "active",
-      "timestamp": "2025-01-01T10:00:00.000Z"
+      "_id": "...",
+      "name": "Alice",
+      "age": 25
     }
   ],
   "pagination": {
     "totalDocuments": 150,
     "totalPages": 8,
-    "currentPage": 2,
+    "currentPage": 1,
     "pageSize": 20,
     "hasNextPage": true,
-    "hasPrevPage": true
+    "hasPrevPage": false
   }
 }
 ```
 
-#### GET `/api/:db/:collection/count`  
-Compter les documents dans une collection.
+#### `GET /api/:db/:collection/count`
+Compter les documents.
 
-**Paramètres de requête (optionnels) :**
-- `filter` : Filtre MongoDB au format JSON
+**Query params :**
+- `filter` : Filtre JSON (optionnel)
 
 **Exemple :**
-```
-GET /api/test/documents/count?filter={"status":"active"}
+```bash
+curl "http://localhost:3000/api/test/users/count?filter={\"status\":\"active\"}" \
+  -H "Authorization: Bearer <token>"
 ```
 
 **Réponse :**
@@ -378,77 +395,76 @@ GET /api/test/documents/count?filter={"status":"active"}
 }
 ```
 
-#### GET `/api/:db/:collection/distinct`
-Obtenir les valeurs distinctes d'un champ.
+#### `GET /api/:db/:collection/distinct`
+Valeurs distinctes d'un champ.
 
-**Paramètres de requête :**
+**Query params :**
 - `field` : Nom du champ (requis)
-- `query` : Filtre MongoDB au format JSON (défaut: `{}`)
+- `query` : Filtre JSON (optionnel)
 
 **Exemple :**
-```
-GET /api/test/documents/distinct?field=category&query={"status":"active"}
+```bash
+curl "http://localhost:3000/api/test/users/distinct?field=role" \
+  -H "Authorization: Bearer <token>"
 ```
 
 **Réponse :**
 ```json
 {
-  "values": ["type1", "type2", "type3"]
+  "values": ["admin", "user", "moderator"]
 }
 ```
 
+---
+
 ### Agrégations
 
-#### POST `/api/:db/:collection/aggregate`
-Exécuter une pipeline d'agrégation MongoDB.
+#### `POST /api/:db/:collection/aggregate`
+Pipeline d'agrégation MongoDB.
 
-**Corps de la requête :**
+**Corps :**
 ```json
 [
-  {
-    "$match": {
-      "status": "active"
-    }
-  },
-  {
-    "$group": {
-      "_id": "$category",
-      "count": { "$sum": 1 },
-      "avgValue": { "$avg": "$value" }
-    }
-  },
-  {
-    "$sort": { "count": -1 }
-  }
+  { "$match": { "status": "active" } },
+  { "$group": {
+    "_id": "$role",
+    "count": { "$sum": 1 },
+    "avgAge": { "$avg": "$age" }
+  }},
+  { "$sort": { "count": -1 } }
 ]
 ```
 
-**Réponse (non chiffrée) :**
+**Réponse :**
 ```json
 {
   "data": [
     {
-      "_id": "type1",
-      "count": 25,
-      "avgValue": 150.5
+      "_id": "user",
+      "count": 150,
+      "avgAge": 28.5
     },
     {
-      "_id": "type2", 
-      "count": 17,
-      "avgValue": 98.2
+      "_id": "admin",
+      "count": 5,
+      "avgAge": 35.2
     }
   ]
 }
 ```
 
+---
+
 ### Gestion des index
 
-#### GET `/api/:db/:collection/indexes`
-Lister tous les index d'une collection.
+#### `GET /api/:db/:collection/indexes`
+Lister les index.
 
 **Réponse :**
 ```json
 {
+  "database": "test",
+  "collection": "users",
   "indexes": [
     {
       "v": 2,
@@ -460,25 +476,18 @@ Lister tous les index d'une collection.
       "key": { "email": 1 },
       "name": "email_1",
       "unique": true
-    },
-    {
-      "v": 2,
-      "key": { "category": 1, "timestamp": -1 },
-      "name": "category_1_timestamp_-1"
     }
   ]
 }
 ```
 
-#### POST `/api/:db/:collection/indexes`
-Créer un nouvel index sur une collection.
+#### `POST /api/:db/:collection/indexes`
+Créer un index.
 
-**Corps de la requête :**
+**Corps :**
 ```json
 {
-  "field": {
-    "email": 1
-  },
+  "field": { "email": 1 },
   "options": {
     "unique": true,
     "name": "unique_email",
@@ -488,216 +497,275 @@ Créer un nouvel index sur une collection.
 }
 ```
 
-**Options d'index disponibles :**
-- `unique` : Index unique (boolean)
-- `name` : Nom personnalisé de l'index (string)
-- `background` : Création en arrière-plan (boolean)
-- `sparse` : Index sparse (boolean)
+**Options disponibles :**
+- `unique` : Index unique
+- `name` : Nom personnalisé
+- `background` : Création en arrière-plan
+- `sparse` : Index sparse (ignore les documents sans le champ)
 
 **Réponse :**
 ```json
 {
   "message": "Index created successfully",
-  "indexName": "unique_email"
+  "indexName": "unique_email",
+  "field": { "email": 1 },
+  "options": { "unique": true, "sparse": true }
 }
 ```
 
-#### DELETE `/api/:db/:collection/indexes`
-Supprimer un index existant.
+#### `DELETE /api/:db/:collection/indexes`
+Supprimer un index.
 
-**Corps de la requête :**
+**Corps :**
 ```json
 {
   "name": "unique_email"
 }
 ```
 
-**Réponse :**
+---
+
+## 🔐 Chiffrement
+
+### Activation du chiffrement hybride
+
+Le chiffrement RSA+AES-256-GCM s'active automatiquement quand :
+
+1. `ENABLE_ENCRYPTION=true`
+2. Le nom de collection/DB est dans `SENSITIVE_COLLECTIONS`
+
+**Configuration :**
+```bash
+ENABLE_ENCRYPTION=true
+SENSITIVE_COLLECTIONS=users,payments,server_info
+```
+
+### Générer une paire de clés RSA (client)
+
+```javascript
+const crypto = require('crypto');
+
+const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: {
+    type: 'pkcs8',
+    format: 'pem',
+    cipher: 'aes-256-cbc',
+    passphrase: 'your-passphrase'
+  }
+});
+
+console.log('Public Key:', publicKey);
+console.log('Private Key:', privateKey);
+```
+
+### Utiliser le chiffrement
+
+**1. Envoyer la clé publique dans les requêtes :**
+
+```bash
+# Nettoyer la clé publique (retirer headers PEM et newlines)
+PUBLIC_KEY_CLEAN=$(echo "$PUBLIC_KEY" | sed 's/-----BEGIN PUBLIC KEY-----//g' | sed 's/-----END PUBLIC KEY-----//g' | tr -d '\n ')
+
+curl http://localhost:3000/admin/info \
+  -H "Authorization: Bearer <token>" \
+  -H "X-Client-Public-Key: $PUBLIC_KEY_CLEAN"
+```
+
+**2. Réponse chiffrée (format hybride) :**
+
 ```json
 {
-  "message": "Index deleted successfully",
-  "result": true
+  "type": "hybrid",
+  "encryptedData": "ae2651c3bb31b74cc9bb...",
+  "iv": "12bb99cb09057cd2acdd4c8d939094b8",
+  "authTag": "f3543475c239a6273ae014870b61cdce",
+  "encryptedKey": "88d353960ea8e0b2fc84c178..."
 }
 ```
 
-## Gestion des erreurs
+**3. Déchiffrer côté client :**
 
-### Codes de statut HTTP
+```javascript
+const crypto = require('crypto');
 
-- **200** : Succès
-- **201** : Créé avec succès
-- **400** : Erreur de validation/requête malformée
-- **401** : Non autorisé (token manquant ou invalide)
-- **403** : Accès interdit (permissions insuffisantes)
-- **404** : Ressource non trouvée
-- **409** : Conflit (ex: violation de contrainte unique)
-- **500** : Erreur serveur interne
+function decryptHybrid(response, privateKey, passphrase) {
+  // 1. Déchiffrer la clé AES avec RSA
+  const aesKey = crypto.privateDecrypt(
+    {
+      key: privateKey,
+      passphrase: passphrase,
+      padding: crypto.constants.RSA_PKCS1_OAEP_PADDING
+    },
+    Buffer.from(response.encryptedKey, 'hex')
+  );
+  
+  // 2. Déchiffrer les données avec AES-256-GCM
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    aesKey,
+    Buffer.from(response.iv, 'hex')
+  );
+  
+  decipher.setAuthTag(Buffer.from(response.authTag, 'hex'));
+  
+  let decrypted = decipher.update(response.encryptedData, 'hex', 'utf8');
+  decrypted += decipher.final('utf8');
+  
+  return JSON.parse(decrypted);
+}
+
+// Utilisation
+const decryptedData = decryptHybrid(response, privateKey, 'your-passphrase');
+console.log(decryptedData);
+```
+
+---
+
+## ⚠️ Gestion des erreurs
+
+### Codes HTTP
+
+| Code | Description |
+|------|-------------|
+| 200  | Succès |
+| 201  | Créé |
+| 400  | Requête malformée / Validation échouée |
+| 401  | Non authentifié |
+| 403  | Accès interdit |
+| 404  | Ressource introuvable |
+| 409  | Conflit (ex: clé dupliquée) |
+| 500  | Erreur serveur |
 
 ### Exemples d'erreurs
 
-**Erreur d'authentification (401) :**
-```json
-{
-  "error": "Unauthorized",
-  "message": "Invalid or missing token"
-}
-```
-
-**Erreur de validation (400) :**
+**Validation (400) :**
 ```json
 {
   "error": "Validation Error",
   "details": [
-    "\"db\" must be a string",
-    "\"collection\" must be alphanumeric"
+    "\"db\" must be alphanumeric",
+    "\"id\" must be a valid ObjectId"
   ]
 }
 ```
 
-**Clé dupliquée MongoDB (409) :**
+**Clé dupliquée (409) :**
 ```json
 {
   "error": "Duplicate key error",
   "details": {
-    "message": "E11000 duplicate key error collection: test.users index: email_1 dup key: { email: \"test@example.com\" }",
+    "message": "E11000 duplicate key error...",
     "keyPattern": { "email": 1 },
     "keyValue": { "email": "test@example.com" }
   }
 }
 ```
 
-**Document non trouvé (404) :**
+**Token invalide (401) :**
 ```json
 {
-  "error": "Document not found"
+  "error": "Unauthorized",
+  "message": "Invalid token"
 }
 ```
 
-**Erreur de base de données MongoDB (500) :**
-```json
-{
-  "error": "Database error",
-  "code": 16550,
-  "details": "Invalid pipeline stage name: $invalidStage"
-}
-```
+---
 
-## Configuration
-
-### Variables d'environnement
-
-| Variable | Description | Valeur par défaut |
-|----------|-------------|-------------------|
-| `API_URL` | URL de base de l'API | `http://localhost:3000` |
-| `ADMIN_PASSWORD` | Mot de passe administrateur | - |
-| `OWNER_KEY` | Clé propriétaire pour l'authentification admin | - |
-| `ENABLE_ENCRYPTION` | Active le chiffrement des réponses | `false` |
-| `SENSITIVE_COLLECTIONS` | Collections/DB sensibles (séparées par virgules) | - |
-
-### Chiffrement des réponses
-
-Le chiffrement automatique s'active quand :
-1. `ENABLE_ENCRYPTION=true`
-2. Le nom de la collection OU de la base de données est listé dans `SENSITIVE_COLLECTIONS`
-
-**Collections spéciales pour le chiffrement :**
-- `admin_login_response` : Chiffre les réponses de connexion admin
-- `databases_list` : Chiffre la liste des bases de données
-- `server_info` : Chiffre les informations serveur
-
-**Exemple de configuration :**
-```bash
-ENABLE_ENCRYPTION=true
-SENSITIVE_COLLECTIONS=users,admin_login_response,payments,server_info
-```
-
-**Format des réponses chiffrées :**
-```json
-{
-  "encrypted": {
-    "encrypted": "données_chiffrées_base64",
-    "iv": "vecteur_initialisation_base64",
-    "authTag": "tag_authentification_base64"
-  }
-}
-```
-
-## Bonnes pratiques
-
-### Authentification
-- Gardez vos tokens sécurisés et ne les exposez jamais côté client
-- Renouvelez régulièrement les tokens d'administration
-- Utilisez HTTPS en production
-
-### Requêtes
-- Utilisez la pagination pour les grandes collections
-- Limitez les tailles de page (max 100)
-- Indexez les champs fréquemment utilisés dans les filtres
-- Utilisez les projections pour réduire la taille des réponses
-
-### Performance
-- Créez les index en arrière-plan (`background: true`) pour les grandes collections
-- Surveillez les performances des requêtes d'agrégation complexes
-- Utilisez `sparse: true` pour les index sur des champs optionnels
-
-### Sécurité
-- Validez toujours vos données d'entrée
-- Configurez le chiffrement pour les données sensibles
-- Surveillez les logs d'erreur pour détecter les tentatives d'intrusion
-- Limitez les permissions des tokens selon le principe du moindre privilège
-
-## Exemples d'utilisation
-
-### Workflow complet avec authentification
+## 🧪 Tests (en développement)
 
 ```bash
-# 1. Obtenir un token
-curl -X POST http://localhost:3000/auth/token \
-  -H "Content-Type: application/json" \
-  -d '{
-    "clientId": "my-app",
-    "permissions": ["read", "write"]
-  }'
+# Lancer tous les tests
+npm test
 
-# 2. Créer un document
-curl -X POST http://localhost:3000/api/mydb/users \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "John Doe",
-    "email": "john@example.com",
-    "role": "user"
-  }'
+# Tests simples (auth, encryption, CRUD)
+npm run test:simple
 
-# 3. Rechercher des documents
-curl -X GET "http://localhost:3000/api/mydb/users?filter={\"role\":\"user\"}&pageSize=5" \
-  -H "Authorization: Bearer YOUR_TOKEN"
-
-# 4. Créer un index unique
-curl -X POST http://localhost:3000/api/mydb/users/indexes \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "field": {"email": 1},
-    "options": {"unique": true, "name": "unique_email"}
-  }'  
+# Tests avec couverture
+npm run test:coverage
 ```
 
-### Agrégation avancée
+**Résultat attendu :**
+```
+✅ Admin Authentication Tests
+✅ Encryption Middleware Tests  
+✅ CRUD Operations
+✅ Index Management
+✅ Error Handling
 
-```bash
-curl -X POST http://localhost:3000/api/mydb/orders/aggregate \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '[
-    {"$match": {"status": "completed"}},
-    {"$group": {
-      "_id": {"$dateToString": {"format": "%Y-%m", "date": "$createdAt"}},
-      "totalSales": {"$sum": "$amount"},
-      "orderCount": {"$sum": 1}
-    }},
-    {"$sort": {"_id": -1}},
-    {"$limit": 12}
-  ]'
+✨ All tests passed successfully!
 ```
 
+---
+
+## 🛡️ Sécurité
+
+### Bonnes pratiques
+
+**✅ À faire :**
+- Utiliser HTTPS en production
+- Générer des secrets forts (≥64 caractères)
+- Configurer le rate limiting selon vos besoins
+- Activer le chiffrement pour les données sensibles
+- Renouveler régulièrement les tokens admin
+- Indexer les champs utilisés dans les filtres
+- Limiter `pageSize` (max: 100)
+
+**❌ À éviter :**
+- Commiter `.env` ou secrets dans Git
+- Utiliser les valeurs par défaut en production
+- Exposer l'API directement sans reverse proxy
+- Donner des permissions admin inutilement
+- Créer des index sans `background: true` sur de grandes collections
+
+### Protection contre les injections
+
+L'API valide **tous** les opérateurs MongoDB et n'autorise que :
+
+**Query operators autorisés :**
+```
+$eq, $ne, $gt, $gte, $lt, $lte, $in, $nin, $exists, $type, $regex
+$and, $or, $not, $nor, $elemMatch, $size, $all
+```
+
+**Update operators autorisés :**
+```
+$set, $unset, $inc, $mul, $min, $max, $currentDate
+$push, $pull, $addToSet, $pop
+```
+
+**Opérateurs dangereux bloqués :**
+```
+$where, $function, $accumulator, $expr (avec function)
+```
+
+---
+
+## 📄 Licence
+
+Ce projet est sous licence Apache 2.0. Voir le fichier [LICENSE](LICENSE) pour plus de détails.
+
+```
+Copyright 2025 agoyami
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+---
+
+ ## Road Map
+  - Ajouter des tests unitaires pour les fonctions principales
+  - Améliorer la documentation des API
+  - Ajouter des fonctionnalités de sécurité supplémentaires
+  - Implémenter le handler des erreurs et documenter les erreurs vis à vis des erreurs MongoDB

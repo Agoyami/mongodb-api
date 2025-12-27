@@ -1,34 +1,47 @@
-import { Router } from 'express';
+/**
+ * Copyright 2025 agoyami
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { AdminAuthService } from '../services/admin-auth.service';
 import { TokenService } from '../services/token.service';
-import { encryptResponse } from '../middleware/encrypt.middleware';
+import { encryptSensitiveDataHook } from '../middleware/encrypt.middleware';
+import { FastifyInstance, FastifyRequest, FastifyReply, HookHandlerDoneFunction } from 'fastify';
+import { AdminLoginRoute } from '../types/auth.types';
 
-const router = Router();
 
-router.post('/token', (req, res) => {
+export default async function authRoutes(fastify: FastifyInstance): Promise<void> {
+  
+fastify.post('/token', (req: FastifyRequest<{ Body: { clientId: string; permissions: string[] } }>, res: FastifyReply) => {
   const { clientId, permissions } = req.body;
   if (!clientId || !permissions) {
-    return res.status(400).json({ error: 'clientId et permissions requis' });
+    return res.status(400).send({ error: 'clientId et permissions requis' });
   }
   try {
     const token = TokenService.getInstance().generateToken(clientId, permissions);
-    res.json({ token });
+    res.send({ token });
   } catch (error) {
-    res.status(401).json({ error: 'Échec de génération du token' });
+    res.status(401).send({ error: 'Échec de génération du token' });
   }
 });
 
-router.post('/admin/login',
-  encryptResponse((req, res, data) => {
-    const sensitiveCollections = process.env.SENSITIVE_COLLECTIONS
-      ? process.env.SENSITIVE_COLLECTIONS.split(',').map(s => s.trim())
-      : [];
-    return process.env.ENABLE_ENCRYPTION === 'true' && sensitiveCollections.includes('admin_login_response');
-  }),
-  async (req, res) => {
+fastify.post<AdminLoginRoute>('/admin/login',
+  {preHandler: encryptSensitiveDataHook},
+  async (req: FastifyRequest<{ Body: { username: string; password: string; ownerKey: string } }>, res: FastifyReply) => {
     const { username, password, ownerKey } = req.body;
     if (!username || !password || !ownerKey) {
-      return res.status(400).json({
+      return res.status(400).send({
         error: 'Données manquantes',
         details: {
           username: !username,
@@ -44,14 +57,13 @@ router.post('/admin/login',
         ownerKey
       });
       if (!token) {
-        return res.status(401).json({
+        return res.status(401).send({
           error: 'Identifiants invalides'
         });
       }
-      res.json({ token });
+      res.send({ token });
     } catch (error) {
-      res.status(500).json({ error: 'Erreur serveur lors de l\'authentification' });
+      res.status(500).send({ error: 'Erreur serveur lors de l\'authentification' });
     }
   });
-
-export default router;
+}
