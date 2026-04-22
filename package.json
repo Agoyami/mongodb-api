@@ -4,7 +4,7 @@
   "main": "dist/index.js",
   "author": {
     "name": "Agoyami",
-    "email": "agoyamis@gmail.com"
+    "email": "agoyami@agoyami.fr"
   },
   "engines": {
     "node": ">=22.0.0",
